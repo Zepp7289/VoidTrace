@@ -515,8 +515,15 @@ static void before_wake_up_new_task(hook_fargs1_t *args, void *udata) {
     pid_t child_tgid = __task_pid_nr_ns_ptr(p, PIDTYPE_TGID, NULL);
 
     if (uid == target_uid) {
-        pr_info("wake_up_new_task pid: %d tgid: %d uid: %u child pid: %d child tgid: %d\n",
-                pid, tgid, uid, child_pid, child_tgid);
+        struct pt_regs *child_regs = _task_pt_reg(p);
+        uint64_t thread[2] = { 0 };
+        uint64_t start_routine[2] = { 0 };
+
+        __arch_copy_from_user_ptr(thread, (void *)child_regs->sp, sizeof(thread));
+        __arch_copy_from_user_ptr(start_routine, (void *)(thread[1] + 0x60), sizeof(start_routine));
+
+        pr_info("wake_up_new_task pid: %d tgid: %d uid: %u child pid: %d child tgid: %d start_routine: %px\n",
+                pid, tgid, uid, child_pid, child_tgid, (void *)start_routine[0]);
     }
 }
 
