@@ -23,6 +23,7 @@ KPM_DESCRIPTION("invisible in-kernel process tracer");
 static pid_t (*__task_pid_nr_ns_ptr)(struct task_struct *task, enum pid_type type, struct pid_namespace *ns) = NULL;
 static struct file *(*filp_open_ptr)(const char *filename, int flags, umode_t mode) = NULL;
 static int (*filp_close_ptr)(struct file *filp, fl_owner_t id) = NULL;
+static struct file *(*do_filp_open_ptr)(int dfd, struct filename *pathname, const struct open_flags *op) = NULL;
 static ssize_t (*kernel_read_ptr)(struct file *file, void *buf, size_t count, loff_t *pos) = NULL;
 static ssize_t (*kernel_write_ptr)(struct file *file, const void *buf, size_t count, loff_t *pos) = NULL;
 static void *(*vmalloc_ptr)(unsigned long size) = NULL;
@@ -58,6 +59,8 @@ static unsigned long max_steps = 1UL << 24;
 static unsigned char patch_code[] = {
     0x0, 0x0, 0x0, 0x0,
 };
+static char *target_path = "/data/1";
+static char *redirect_path = "/data/file/2";
 
 static void *segment_addr = NULL;
 static bool is_hook = false;
@@ -357,6 +360,16 @@ static void after_openat(hook_fargs4_t *args, void *udata) {
     }
 }
 
+static void before_do_filp_open(hook_fargs3_t *args, void *udata) {
+    struct filename *pathname = (struct filename *)args->arg1;
+
+    if (current_uid() == target_uid) {
+        if (strcmp(pathname->name, target_path) == 0) {
+            memcpy((void *)pathname->name, redirect_path, strlen(redirect_path) + 1);
+        }
+    }
+}
+
 static void before_unlinkat(hook_fargs3_t *args, void *udata) {
     int dfd = (int)syscall_argn(args, 0);
     const char __user *filename = (const char __user *)syscall_argn(args, 1);
@@ -601,6 +614,8 @@ static long hook_init(const char *args, const char *event, void *__user reserved
     pr_info("kernel function wake_up_new_task addr: %px\n", wake_up_new_task_ptr);
     do_exit_ptr = (void *)kallsyms_lookup_name("do_exit");
     pr_info("kernel function do_exit addr: %px\n", do_exit_ptr);
+    do_filp_open_ptr = (void *)kallsyms_lookup_name("do_filp_open");
+    pr_info("kernel function do_filp_open addr: %px\n", do_filp_open_ptr);
 
     trace_start_work.func = trace_start_fn;
     watchdog_enable_work.func = watchdog_enable_fn;
@@ -656,6 +671,10 @@ static long hook_init(const char *args, const char *event, void *__user reserved
     if (err) {
         pr_err("hook do_exit error: %d\n", err);
     }
+	err = hook_wrap3(do_filp_open_ptr, before_do_filp_open, NULL, NULL);
+    if (err) {
+        pr_err("hook do_filp_open error: %d\n", err);
+    }
 
     tmp_buf = vmalloc_ptr(tmp_buf_size);
     if (tmp_buf) {
@@ -691,6 +710,7 @@ static long hook_exit(void *__user reserved) {
     hook_unwrap(force_sig_info_ptr, before_force_sig_info, NULL);
     hook_unwrap(wake_up_new_task_ptr, before_wake_up_new_task, NULL);
     hook_unwrap(do_exit_ptr, before_do_exit, NULL);
+    hook_unwrap(do_filp_open_ptr, before_do_filp_open, NULL);
     
     if (hwbp && !IS_ERR(hwbp)) unregister_wide_hw_breakpoint_ptr(hwbp);
     if (watchdog_ev) {
