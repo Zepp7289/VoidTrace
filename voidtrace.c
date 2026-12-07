@@ -13,6 +13,7 @@
 #include <linux/err.h>
 #include <asm/ptrace.h>
 #include "voidtrace.h"
+#include "fastlz.h"
 
 KPM_NAME("voidtrace");
 KPM_VERSION("1.0.0");
@@ -67,7 +68,9 @@ static bool is_hook = false;
 static struct perf_event * __percpu *hwbp = NULL;
 static struct perf_event_attr hwbp_attr;
 static void *tmp_buf = NULL;
+static void *tmp_cbuf = NULL;
 static size_t tmp_buf_size = 100 * 1024 * 1024;
+static size_t tmp_cbuf_size = 120 * 1024 * 1024;
 static struct file *tmp_filp = NULL;
 static size_t tmp_filp_size = 0;
 static size_t tmp_cur_size = 0;
@@ -141,7 +144,7 @@ static void watchdog_overflow(struct perf_event *event, struct perf_sample_data 
 
 static void trace_start_fn(struct callback_head *work) {
     char path[256];
-    snprintf(path, sizeof(path), "/data/data/%s/files/trace.bin", app_name);
+    snprintf(path, sizeof(path), "/data/data/%s/files/trace.flz", app_name);
     tmp_filp = filp_open_ptr(path, O_RDWR | O_CREAT | O_TRUNC | O_KERNEL_LARGEFILE, 0644);
     if (IS_ERR(tmp_filp)) {
         pr_err("filp_open error: %ld\n", PTR_ERR(tmp_filp));
@@ -170,19 +173,20 @@ err:
 
 static void trace_flush_fn(struct callback_head *work) {
     if (tmp_filp && tmp_cur_size > 0) {
-        ssize_t ret = kernel_write_ptr(tmp_filp, tmp_buf, tmp_cur_size, &tmp_filp_pos);
-        if (ret != (ssize_t)tmp_cur_size) {
-            pr_err("trace flush short: %zd fill: %zu\n", ret, tmp_cur_size);
+        uint32_t raw_size = (uint32_t)tmp_cur_size;
+        uint32_t compress_size = (uint32_t)fastlz_compress_level(2, tmp_buf, (int)tmp_cur_size, tmp_cbuf);
+        kernel_write_ptr(tmp_filp, &compress_size, sizeof(compress_size), &tmp_filp_pos);
+        kernel_write_ptr(tmp_filp, &raw_size, sizeof(raw_size), &tmp_filp_pos);
+        ssize_t ret = kernel_write_ptr(tmp_filp, tmp_cbuf, compress_size, &tmp_filp_pos);
+        if (ret != (ssize_t)compress_size) {
+            pr_err("trace flush short: %zd fill: %u\n", ret, compress_size);
         }
         tmp_cur_size = 0;
     }
 }
 
 static void trace_stop_fn(struct callback_head *work) {
-    if (tmp_filp && tmp_cur_size > 0) {
-        kernel_write_ptr(tmp_filp, tmp_buf, tmp_cur_size, &tmp_filp_pos);
-        tmp_cur_size = 0;
-    }
+    trace_flush_fn(NULL);
 
     if (watchdog_ev) {
         perf_event_release_kernel_ptr(watchdog_ev);
@@ -247,7 +251,7 @@ static void before_perf_bp_event(hook_fargs2_t *args, void *udata) {
             //     // __arch_copy_to_user_ptr((void *)(regs->regs[1] + 0x8D8A), patch_code, sizeof(patch_code));
             // }
 
-            if (trace_mode && tmp_buf && !trace_task && !is_trace) {
+            if (trace_mode && tmp_buf && tmp_cbuf && !trace_task && !is_trace) {
                 pr_info("trace start pc: %px steps: %lu\n", regs->pc, trace_steps);
                 trace_steps++;
                 is_trace = true;
@@ -680,6 +684,10 @@ static long hook_init(const char *args, const char *event, void *__user reserved
     if (tmp_buf) {
         memset(tmp_buf, 0, tmp_buf_size);
     }
+    tmp_cbuf = vmalloc_ptr(tmp_cbuf_size);
+    if (tmp_cbuf) {
+        memset(tmp_cbuf, 0, tmp_cbuf_size);
+    }
 
     return 0;
 }
@@ -722,6 +730,8 @@ static long hook_exit(void *__user reserved) {
 
     vfree_ptr(tmp_buf);
     tmp_buf = NULL;
+    vfree_ptr(tmp_cbuf);
+    tmp_cbuf = NULL;
 
     return 0;
 }

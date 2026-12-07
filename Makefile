@@ -9,9 +9,6 @@ endif
 
 CC = $(TARGET_COMPILE)gcc
 LD = $(TARGET_COMPILE)ld
-CFLAGS += -nostdinc
-CFLAGS += -fno-pic -fno-PIC -fno-pie -fno-stack-protector
-CFLAGS += -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-exceptions
 
 MODULE_NAME := voidtrace
 
@@ -19,10 +16,12 @@ INCLUDE_DIRS := . include patch/include linux/include linux/arch/arm64/include l
 
 INCLUDE_FLAGS := $(foreach dir,$(INCLUDE_DIRS),-I$(KP_DIR)/kernel/$(dir))
 
-# CFLAGS := -Wall -Wextra -Wunused-macros -Wunused-parameter
-override CFLAGS += -mgeneral-regs-only -ffixed-x18
+override CFLAGS += -std=gnu11 -nostdinc -fno-builtin -mgeneral-regs-only -ffixed-x18
+override CFLAGS += -fno-pic -fno-pie -fno-stack-protector -fno-strict-aliasing
+override CFLAGS += -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-exceptions
+override CFLAGS += -DFASTLZ_USE_MEMMOVE=0
 
-objs := $(MODULE_NAME).o
+objs := $(MODULE_NAME).o fastlz.o
 
 all: $(MODULE_NAME).kpm
 
