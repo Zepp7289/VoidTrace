@@ -707,26 +707,26 @@ static long hook_exit(void *__user reserved) {
         tmp_filp = NULL;
     }
 
-    inline_unhook_syscalln(__NR_openat, before_openat, after_openat);
-    inline_unhook_syscalln(__NR_unlinkat, before_unlinkat, NULL);
-    inline_unhook_syscalln(__NR3264_mmap, before_mmap, after_mmap);
-    inline_unhook_syscalln(__NR_munmap, before_munmap, NULL);
-    inline_unhook_syscalln(__NR_ptrace, before_ptrace, NULL);
-    inline_unhook_syscalln(__NR_mprotect, before_mprotect, NULL);
-    inline_unhook_syscalln(__NR_close, before_close, NULL);
-    hook_unwrap(reinstall_suspended_bps_ptr, NULL, after_reinstall_suspended_bps);
-    hook_unwrap(force_sig_info_ptr, before_force_sig_info, NULL);
-    hook_unwrap(wake_up_new_task_ptr, before_wake_up_new_task, NULL);
-    hook_unwrap(do_exit_ptr, before_do_exit, NULL);
-    hook_unwrap(do_filp_open_ptr, before_do_filp_open, NULL);
-    
+    hook_unwrap_remove((void *)syscalln_name_addr(__NR_openat, 0), before_openat, after_openat, 0);
+    hook_unwrap_remove((void *)syscalln_name_addr(__NR_unlinkat, 0), before_unlinkat, NULL, 0);
+    hook_unwrap_remove((void *)syscalln_name_addr(__NR3264_mmap, 0), before_mmap, after_mmap, 0);
+    hook_unwrap_remove((void *)syscalln_name_addr(__NR_munmap, 0), before_munmap, NULL, 0);
+    hook_unwrap_remove((void *)syscalln_name_addr(__NR_ptrace, 0), before_ptrace, NULL, 0);
+    hook_unwrap_remove((void *)syscalln_name_addr(__NR_mprotect, 0), before_mprotect, NULL, 0);
+    hook_unwrap_remove((void *)syscalln_name_addr(__NR_close, 0), before_close, NULL, 0);
+    hook_unwrap_remove(reinstall_suspended_bps_ptr, NULL, after_reinstall_suspended_bps, 0);
+    hook_unwrap_remove(force_sig_info_ptr, before_force_sig_info, NULL, 0);
+    hook_unwrap_remove(wake_up_new_task_ptr, before_wake_up_new_task, NULL, 0);
+    hook_unwrap_remove(do_exit_ptr, before_do_exit, NULL, 0);
+    hook_unwrap_remove(do_filp_open_ptr, before_do_filp_open, NULL, 0);
+
     if (hwbp && !IS_ERR(hwbp)) unregister_wide_hw_breakpoint_ptr(hwbp);
     if (watchdog_ev) {
         perf_event_release_kernel_ptr(watchdog_ev);
         watchdog_ev = NULL;
     }
 
-    hook_unwrap(perf_bp_event_ptr, before_perf_bp_event, NULL);
+    hook_unwrap_remove(perf_bp_event_ptr, before_perf_bp_event, NULL, 0);
 
     vfree_ptr(tmp_buf);
     tmp_buf = NULL;
