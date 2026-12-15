@@ -20,7 +20,7 @@ all: voidtrace.kpm
 voidtrace.kpm: voidtrace.o fastlz.o
 	${CC} -r -o $@ $^
 
-voidtrace.o: voidtrace.c voidtrace.h
+voidtrace.o: voidtrace.c voidtrace.h fastlz.h
 	${CC} $(CFLAGS) $(INCLUDE_FLAGS) -c -O2 -o $@ $<
 
 fastlz.o: fastlz.c fastlz.h
