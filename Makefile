@@ -6,30 +6,25 @@ ifndef KP_DIR
     KP_DIR = ../KernelPatch
 endif
 
-
 CC = $(TARGET_COMPILE)gcc
-LD = $(TARGET_COMPILE)ld
 
-MODULE_NAME := voidtrace
-
-INCLUDE_DIRS := . include patch/include linux/include linux/arch/arm64/include linux/tools/arch/arm64/include
-
-INCLUDE_FLAGS := $(foreach dir,$(INCLUDE_DIRS),-I$(KP_DIR)/kernel/$(dir))
+INCLUDE_DIRS := include patch/include linux/include linux/arch/arm64/include
+INCLUDE_FLAGS := $(addprefix -I$(KP_DIR)/kernel/,$(INCLUDE_DIRS))
 
 override CFLAGS += -std=gnu11 -nostdinc -fno-builtin -mgeneral-regs-only -ffixed-x18
 override CFLAGS += -fno-pic -fno-pie -fno-stack-protector -fno-strict-aliasing
-override CFLAGS += -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-exceptions
-override CFLAGS += -DFASTLZ_USE_MEMMOVE=0
+override CFLAGS += -fno-asynchronous-unwind-tables -fno-unwind-tables
 
-objs := $(MODULE_NAME).o fastlz.o
+all: voidtrace.kpm
 
-all: $(MODULE_NAME).kpm
-
-$(MODULE_NAME).kpm: ${objs}
+voidtrace.kpm: voidtrace.o fastlz.o
 	${CC} -r -o $@ $^
 
-%.o: %.c
+voidtrace.o: voidtrace.c voidtrace.h
 	${CC} $(CFLAGS) $(INCLUDE_FLAGS) -c -O2 -o $@ $<
+
+fastlz.o: fastlz.c fastlz.h
+	${CC} $(CFLAGS) $(INCLUDE_FLAGS) -DFASTLZ_USE_MEMMOVE=0 -c -O2 -o $@ $<
 
 ifeq ($(OS),Windows_NT)
     RM = del /f /q
