@@ -141,7 +141,7 @@ static void watchdog_overflow(struct perf_event *event, struct perf_sample_data 
 
 static void trace_start_fn(struct callback_head *work) {
     char path[256];
-    snprintf(path, sizeof(path), "/data/data/%s/files/trace.flz", app_name);
+    snprintf(path, sizeof(path), "/data/data/%s/trace.flz", app_name);
     tmp_filp = filp_open_ptr(path, O_RDWR | O_CREAT | O_TRUNC | O_KERNEL_LARGEFILE, 0644);
     if (IS_ERR(tmp_filp)) {
         pr_err("filp_open error: %ld\n", PTR_ERR(tmp_filp));
